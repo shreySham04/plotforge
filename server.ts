@@ -25,7 +25,39 @@ import { evaluateProjectAccess } from "./server/services/accessControl.js";
 
 const app = express();
 const server = http.createServer(app);
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+
+function parseAllowedOrigins(raw?: string): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+function isLocalDevOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    const isHttpProtocol = parsed.protocol === "http:" || parsed.protocol === "https:";
+    const isLocalHost =
+      parsed.hostname === "localhost" ||
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "::1" ||
+      parsed.hostname === "[::1]";
+    return isHttpProtocol && isLocalHost;
+  } catch {
+    return false;
+  }
+}
+
+if (
+  process.env.NODE_ENV === "production" &&
+  parseAllowedOrigins(process.env.ALLOWED_ORIGINS).length === 0
+) {
+  throw new Error(
+    "ALLOWED_ORIGINS environment variable is required and must contain at least one origin in production."
+  );
+}
 
 // Initialize STOMP WebSocket server
 setupStompWebSocketServer(server);
@@ -36,21 +68,23 @@ app.use(
     origin: (origin, callback) => {
       // Allow requests with no origin (curl, server-to-server, mobile)
       if (!origin) return callback(null, true);
-      const allowedOrigins = process.env.ALLOWED_ORIGINS
-        ? process.env.ALLOWED_ORIGINS.split(",").map(o => o.trim())
-        : [];
-      if (
-        process.env.NODE_ENV !== "production" ||
-        allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin) ||
-        origin.endsWith(".vercel.app") ||
-        origin.includes("localhost") ||
-        origin.includes("127.0.0.1") ||
-        origin.includes("run.app")
-      ) {
+
+      const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
+      const isProduction = process.env.NODE_ENV === "production";
+
+      if (isProduction) {
+        if (allowedOrigins.includes(origin)) {
+          return callback(null, origin);
+        }
+        return callback(null, false);
+      }
+
+      // In development, allow local development origins (and any explicitly configured ALLOWED_ORIGINS)
+      if (isLocalDevOrigin(origin) || allowedOrigins.includes(origin)) {
         return callback(null, origin);
       }
-      callback(null, origin);
+
+      return callback(null, false);
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
