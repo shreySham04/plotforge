@@ -49,15 +49,47 @@ describe("PlotForge v2: Real HTTP Integration Matrix", () => {
     assert.equal(body.version, "2.0.0");
   });
 
-  test("2. CORS policy dynamically reflects Vercel and production origins with credentials", async () => {
-    const res = await request("/api/health", {
-      headers: {
-        Origin: "https://plotforge.vercel.app"
+  test("2. CORS policy reflects explicitly configured ALLOWED_ORIGINS with credentials", async () => {
+    const previousAllowedOrigins = process.env.ALLOWED_ORIGINS;
+    process.env.ALLOWED_ORIGINS = "https://plotforge.vercel.app";
+
+    try {
+      const res = await request("/api/health", {
+        headers: {
+          Origin: "https://plotforge.vercel.app"
+        }
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("access-control-allow-origin"), "https://plotforge.vercel.app");
+      assert.equal(res.headers.get("access-control-allow-credentials"), "true");
+    } finally {
+      if (previousAllowedOrigins === undefined) {
+        delete process.env.ALLOWED_ORIGINS;
+      } else {
+        process.env.ALLOWED_ORIGINS = previousAllowedOrigins;
       }
-    });
-    assert.equal(res.status, 200);
-    assert.equal(res.headers.get("access-control-allow-origin"), "https://plotforge.vercel.app");
-    assert.equal(res.headers.get("access-control-allow-credentials"), "true");
+    }
+  });
+
+  test("2b. CORS policy omits Access-Control-Allow-Origin for unapproved origins", async () => {
+    const previousAllowedOrigins = process.env.ALLOWED_ORIGINS;
+    process.env.ALLOWED_ORIGINS = "https://plotforge.vercel.app";
+
+    try {
+      const res = await request("/api/health", {
+        headers: {
+          Origin: "https://evil.example"
+        }
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get("access-control-allow-origin"), null);
+    } finally {
+      if (previousAllowedOrigins === undefined) {
+        delete process.env.ALLOWED_ORIGINS;
+      } else {
+        process.env.ALLOWED_ORIGINS = previousAllowedOrigins;
+      }
+    }
   });
 
   test("3. POST /api/auth/register creates a writer and prevents role spoofing", async () => {
