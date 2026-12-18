@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   pgEnum,
@@ -70,8 +71,8 @@ export const users = pgTable(
   "users",
   {
     id: serial("id").primaryKey(),
-    username: text("username").notNull().unique(),
-    email: text("email").notNull().unique(),
+    username: text("username").notNull(),
+    email: text("email").notNull(),
     passwordHash: text("password_hash").notNull().default(""),
     role: userRoleEnum("role").notNull().default("WRITER"),
     bio: text("bio"),
@@ -85,6 +86,8 @@ export const users = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull()
   },
   (table) => [
+    uniqueIndex("users_username_lower_uidx").on(sql`lower(${table.username})`),
+    uniqueIndex("users_email_lower_uidx").on(sql`lower(${table.email})`),
     index("users_role_idx").on(table.role),
     index("users_created_at_idx").on(table.createdAt)
   ]
@@ -123,9 +126,7 @@ export const projects = pgTable(
     genre: text("genre"),
     type: projectTypeEnum("type").notNull().default("STORY"),
     status: projectStatusEnum("status").notNull().default("DRAFT"),
-    authorId: integer("author_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    authorId: integer("author_id").references(() => users.id, { onDelete: "set null" }),
     authorUsername: text("author_username").notNull(),
     authorEmail: text("author_email"),
     isPublic: boolean("is_public").notNull().default(true),
@@ -164,7 +165,8 @@ export const projectContents = pgTable(
     version: integer("version").notNull().default(1)
   },
   (table) => [
-    index("project_contents_last_edited_by_user_id_idx").on(table.lastEditedByUserId)
+    index("project_contents_last_edited_by_user_id_idx").on(table.lastEditedByUserId),
+    check("project_contents_version_positive_chk", sql`${table.version} > 0`)
   ]
 );
 
@@ -189,7 +191,8 @@ export const projectVersions = pgTable(
   },
   (table) => [
     uniqueIndex("project_versions_project_version_uidx").on(table.projectId, table.versionNumber),
-    index("project_versions_project_created_idx").on(table.projectId, table.createdAt)
+    index("project_versions_project_created_idx").on(table.projectId, table.createdAt),
+    check("project_versions_version_positive_chk", sql`${table.versionNumber} > 0`)
   ]
 );
 
@@ -216,7 +219,8 @@ export const projectRelations = pgTable(
       table.relationType
     ),
     index("project_relations_project_id_idx").on(table.projectId),
-    index("project_relations_related_project_id_idx").on(table.relatedProjectId)
+    index("project_relations_related_project_id_idx").on(table.relatedProjectId),
+    check("project_relations_no_self_link_chk", sql`${table.projectId} <> ${table.relatedProjectId}`)
   ]
 );
 
@@ -263,6 +267,9 @@ export const collaborators = pgTable(
   },
   (table) => [
     uniqueIndex("collaborators_project_user_uidx").on(table.projectId, table.userId),
+    uniqueIndex("collaborators_project_username_null_user_uidx")
+      .on(table.projectId, sql`lower(${table.username})`)
+      .where(sql`${table.userId} IS NULL`),
     index("collaborators_project_id_idx").on(table.projectId),
     index("collaborators_user_id_idx").on(table.userId),
     index("collaborators_username_idx").on(table.username)
@@ -347,7 +354,9 @@ export const reviews = pgTable(
     index("reviews_author_id_idx").on(table.authorId),
     index("reviews_author_username_idx").on(table.authorUsername),
     index("reviews_movie_title_idx").on(table.movieTitle),
-    index("reviews_created_at_idx").on(table.createdAt)
+    index("reviews_created_at_idx").on(table.createdAt),
+    check("reviews_rating_range_chk", sql`${table.rating} >= 1 AND ${table.rating} <= 10`),
+    check("reviews_likes_non_negative_chk", sql`${table.likes} >= 0`)
   ]
 );
 
@@ -400,7 +409,8 @@ export const fanPosts = pgTable(
   (table) => [
     index("fan_posts_author_id_idx").on(table.authorId),
     index("fan_posts_franchise_idx").on(table.franchise),
-    index("fan_posts_created_at_idx").on(table.createdAt)
+    index("fan_posts_created_at_idx").on(table.createdAt),
+    check("fan_posts_upvotes_non_negative_chk", sql`${table.upvotes} >= 0`)
   ]
 );
 
@@ -448,7 +458,8 @@ export const fanConcepts = pgTable(
   (table) => [
     index("fan_concepts_author_id_idx").on(table.authorId),
     index("fan_concepts_universe_idx").on(table.universe),
-    index("fan_concepts_created_at_idx").on(table.createdAt)
+    index("fan_concepts_created_at_idx").on(table.createdAt),
+    check("fan_concepts_upvotes_non_negative_chk", sql`${table.upvotes} >= 0`)
   ]
 );
 

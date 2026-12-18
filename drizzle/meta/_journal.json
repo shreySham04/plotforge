@@ -8,6 +8,13 @@
       "when": 1797593429350,
       "tag": "0000_plain_sumo",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797594854261,
+      "tag": "0001_smiling_king_bedlam",
+      "breakpoints": true
     }
   ]
 }
