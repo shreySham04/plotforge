@@ -12,6 +12,7 @@
     "test": "tsx --test tests/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:check": "tsx scripts/check-db.ts",
     "start": "node dist/server.cjs"
   },
   "dependencies": {
